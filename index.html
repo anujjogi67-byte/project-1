@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>d
+<meta charset="UTF-8">
+<title>Lost & Found System</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#eef2f7; text-align:center; padding:20px; }
+  .container { max-width:700px; margin:auto; background:#fff; padding:20px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,0.1); margin-bottom:20px; }
+  h1,h2,h3,h4 { color:#333; }
+  input, textarea { width:90%; padding:10px; margin:5px 0; border-radius:6px; border:1px solid #ccc; font-size:15px; }
+  input[type="file"] { padding:3px; }
+  button { padding:10px 16px; margin:6px; border:none; border-radius:6px; background:#4CAF50; color:#fff; font-size:14px; cursor:pointer; }
+  button:hover { opacity:0.9; }
+  .item { margin:15px 0; padding:15px; border-radius:6px; font-size:16px; color:#fff; text-align:left; }
+  .lost { background:hsl(4, 93%, 38%); }
+  .found { background:#2196F3; }
+  img { max-width:100px; display:block; margin:10px auto; border-radius:6px; background:#fff; padding:5px; }
+  .time { font-size:13px; color:#eee; display:block; margin-top:5px; }
+  .actions button { font-size:13px; margin:3px; padding:6px 10px; }
+  .delete-btn { background:#d9534f; }
+  .edit-btn { background:#0275d8; }
+  .qr-box { margin:20px; }
+</style>
+</head>
+<body>
+
+<h1>🎓 Lost & Found System</h1>
+<p>📱 Scan QR Code to access:</p>
+<div class="qr-box">
+  <canvas id="qrCanvas"></canvas>
+</div>
+
+<!-- QR Scanner -->
+<div id="scannerSection" class="container">
+  <h2>📷 QR Scanner</h2>
+  <div id="qrScanner" style="width:300px; margin:auto;"></div>
+  <button onclick="startScanner()">Start Scanner</button>
+  <button onclick="stopScanner()">Stop Scanner</button>
+</div>
+
+<!-- Login -->
+<div id="loginSection" class="container" style="display:none;">
+  <h2>🔐 Login</h2>
+  <input type="text" id="username" placeholder="Username"><br>
+  <input type="password" id="password" placeholder="Password"><br>
+  <button onclick="checkLogin()">Login</button>
+</div>
+
+<!-- Lost & Found -->
+<div id="systemSection" class="container" style="display:none;">
+  <h2>🔍 Lost & Found</h2>
+  
+  <h3>Report Lost Item</h3>
+  <input type="text" id="lostName" placeholder="Item Name"><br>
+  <textarea id="lostDesc" placeholder="Description" rows="2"></textarea><br>
+  <input type="text" id="lostContact" placeholder="Your Contact"><br>
+  <label>Upload Image:</label><br>
+  <input type="file" id="lostImage" accept="image/*"><br>
+  <button onclick="reportLost()">Submit Lost Item</button>
+
+  <h3>Report Found Item</h3>
+  <input type="text" id="foundName" placeholder="Item Name"><br>
+  <textarea id="foundDesc" placeholder="Description" rows="2"></textarea><br>
+  <input type="text" id="foundContact" placeholder="Your Contact"><br>
+  <label>Upload Image:</label><br>
+  <input type="file" id="foundImage" accept="image/*"><br>
+  <button onclick="reportFound()">Submit Found Item</button>
+
+  <h3>📋 All Items</h3>
+  <button onclick="showAllItems()">Show Items</button>
+  <div id="itemsDisplay"></div>
+</div>
+
+<!-- QR & JS Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<script>
+  // QR code
+  const qrText = "open://lostfound";
+  QRCode.toCanvas(document.getElementById("qrCanvas"), qrText, { width:220 });
+
+  let html5QrScanner = null;
+  function startScanner(){
+    if(html5QrScanner) return;
+    html5QrScanner = new Html5Qrcode("qrScanner");
+    html5QrScanner.start(
+      {facingMode:"environment"},
+      {fps:10, qrbox:250},
+      qrCodeMessage => {
+        if(qrCodeMessage===qrText){
+          html5QrScanner.stop().then(()=>{ html5QrScanner=null; showLogin(); });
+        } else { alert("❌ Invalid QR Code"); }
+      }
+    ).catch(err=>alert("Camera error: "+err));
+  }
+  function stopScanner(){
+    if(html5QrScanner){ html5QrScanner.stop().then(()=>{ html5QrScanner=null; }); }
+  }
+  function showLogin(){ alert("✅ QR Verified! Please login."); document.getElementById("loginSection").style.display="block"; }
+
+  function checkLogin(){
+    const user=document.getElementById("username").value;
+    const pass=document.getElementById("password").value;
+    if(user==="student" && pass==="1234"){
+      alert("✅ Login Successful!");
+      document.getElementById("loginSection").style.display="none";
+      document.getElementById("systemSection").style.display="block";
+      showAllItems();
+    } else { alert("❌ Invalid Username or Password"); }
+  }
+
+  // Lost & Found logic
+  let lostItems = JSON.parse(localStorage.getItem("lostItems")) || [];
+  let foundItems = JSON.parse(localStorage.getItem("foundItems")) || [];
+
+  function saveData(){ localStorage.setItem("lostItems", JSON.stringify(lostItems)); localStorage.setItem("foundItems", JSON.stringify(foundItems)); }
+  function getDateTime(){ return new Date().toLocaleString(); }
+  function getItemImage(name,type){
+    name=name.toLowerCase();
+    if(name.includes("car")) return "https://i.ibb.co/zsRj6hC/car.png";
+    if(name.includes("mobile") || name.includes("phone")) return "https://i.ibb.co/DpM4f9P/mobile.png";
+    if(name.includes("bag")) return "https://i.ibb.co/MZ0P2s8/bag.png";
+    if(name.includes("key")) return "https://i.ibb.co/DtqJ9gR/keys.png";
+    return (type==="lost") ? "https://i.ibb.co/4Rw3Tqc/lost.png" : "https://i.ibb.co/6DYM05G/found.png";
+  }
+
+  function getImageBase64(inputFile, callback){
+    if(inputFile.files && inputFile.files[0]){
+      const reader = new FileReader();
+      reader.onload=function(e){ callback(e.target.result); }
+      reader.readAsDataURL(inputFile.files[0]);
+    } else { callback(null); }
+  }
+
+  function reportLost(){
+    const name=document.getElementById("lostName").value;
+    const desc=document.getElementById("lostDesc").value;
+    const contact=document.getElementById("lostContact").value;
+    const fileInput=document.getElementById("lostImage");
+    if(!name||!desc||!contact){ alert("⚠️ Fill all fields"); return; }
+
+    getImageBase64(fileInput, function(imgData){
+      const image = imgData ? imgData : getItemImage(name,"lost");
+      lostItems.push({name,desc,contact,time:getDateTime(),image});
+      saveData(); alert("✅ Lost Item Added!"); showAllItems(); clearInputs();
+    });
+  }
+
+  function reportFound(){
+    const name=document.getElementById("foundName").value;
+    const desc=document.getElementById("foundDesc").value;
+    const contact=document.getElementById("foundContact").value;
+    const fileInput=document.getElementById("foundImage");
+    if(!name||!desc||!contact){ alert("⚠️ Fill all fields"); return; }
+
+    getImageBase64(fileInput, function(imgData){
+      const image = imgData ? imgData : getItemImage(name,"found");
+      foundItems.push({name,desc,contact,time:getDateTime(),image});
+      saveData(); alert("✅ Found Item Added!"); showAllItems(); clearInputs();
+    });
+  }
+
+  function editItem(type,index){
+    let item=(type==="lost"? lostItems[index] : foundItems[index]);
+    if(type==="lost"){
+      document.getElementById("lostName").value=item.name;
+      document.getElementById("lostDesc").value=item.desc;
+      document.getElementById("lostContact").value=item.contact;
+      document.getElementById("lostImage").value="";
+      lostItems.splice(index,1);
+    } else {
+      document.getElementById("foundName").value=item.name;
+      document.getElementById("foundDesc").value=item.desc;
+      document.getElementById("foundContact").value=item.contact;
+      document.getElementById("foundImage").value="";
+      foundItems.splice(index,1);
+    }
+    saveData(); showAllItems(); alert("✏️ Edit करें और फिर Submit करें!");
+  }
+
+  function deleteItem(type,index){
+    if(type==="lost"){ lostItems.splice(index,1); } else { foundItems.splice(index,1); }
+    saveData(); showAllItems();
+  }
+
+  function showAllItems(){
+    let d=document.getElementById("itemsDisplay"); let html="";
+    if(lostItems.length>0){
+      html+="<h3>❌ Lost Items</h3>";
+      lostItems.forEach((i,x)=>{
+        html+=`<div class='item lost'>
+          <b>${x+1}. ${i.name}</b><br>${i.desc}<br>📞 ${i.contact}
+          <img src="${i.image}" alt="item">
+          <span class="time">🕒 ${i.time}</span>
+          <div class="actions">
+            <button class="edit-btn" onclick="editItem('lost',${x})">✏ Edit</button>
+            <button class="delete-btn" onclick="deleteItem('lost',${x})">🗑 Delete</button>
+          </div>
+        </div>`;
+      });
+    }
+    if(foundItems.length>0){
+      html+="<h3>✅ Found Items</h3>";
+      foundItems.forEach((i,x)=>{
+        html+=`<div class='item found'>
+          <b>${x+1}. ${i.name}</b><br>${i.desc}<br>📞 ${i.contact}
+          <img src="${i.image}" alt="item">
+          <span class="time">🕒 ${i.time}</span>
+          <div class="actions">
+            <button class="edit-btn" onclick="editItem('found',${x})">✏ Edit</button>
+            <button class="delete-btn" onclick="deleteItem('found',${x})">🗑 Delete</button>
+          </div>
+        </div>`;
+      });
+    }
+    if(html==="") html="<p>No items yet</p>"; d.innerHTML=html;
+  }
+
+  function clearInputs(){ document.querySelectorAll("input[type=text], textarea, input[type=file]").forEach(el=>el.value=""); }
+</script>
+
+</body>
+</html>
